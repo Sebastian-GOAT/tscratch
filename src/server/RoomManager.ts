@@ -1,17 +1,6 @@
 import type { Socket } from 'socket.io';
 import type Server from './server.ts';
-
-export const events = {
-    room_creation_request: '@tscratch/room_creation_request',
-    room_creation_response: '@tscratch/room_creation_response',
-    room_join_request: '@tscratch/room_join_request',
-    room_join_response: '@tscratch/room_join_response',
-    room_join_notification: '@tscratch/room_join_notification',
-    room_disconnect_request: '@tscratch/room_disconnect_request',
-    room_disconnect_notification: '@tscratch/room_disconnect_notification',
-    room_state_update_request: '@tscratch/room_state_update_request',
-    room_state_update_notification: '@tscratch/room_state_update_notification'
-} as const;
+import { events, type RoomCreationNotification, type RoomCreationRequest, type RoomJoinNotification, type RoomJoinRequest, type RoomJoinResponse, type RoomPlayerStateUpdateNotification, type RoomPlayerStateUpdateRequest } from '@ctypes/requests.ts';
 
 const messages = {
     fullRoom: '@tscratch/room_full',
@@ -142,7 +131,7 @@ export default class RoomManager<PlayerState> {
             const otherRoomClients = this.getRoomClientsExcluding(room, clientId);
             const clients = except ? otherRoomClients : allRoomClients;
 
-            this.server.broadcast<{ id: string; playerState: PlayerState }>(events.room_state_update_notification, {
+            this.server.broadcast<RoomPlayerStateUpdateNotification<PlayerState>>(events.room_state_update_notification, {
                 playerState: updatedState,
                 id: clientId
             }, clients);
@@ -184,7 +173,7 @@ export default class RoomManager<PlayerState> {
         this.allowedPlayerState = options.allowedPlayerState;
 
         // Handle creation requests
-        this.server.on<{ password: string | null; customPlayerState: PlayerState; }>(events.room_creation_request, (data, client) => {
+        this.server.on<RoomCreationRequest<PlayerState>>(events.room_creation_request, (data, client) => {
 
             let id: string;
 
@@ -205,7 +194,7 @@ export default class RoomManager<PlayerState> {
             this.canJoin.set(id, true);
 
             // Send room ID, confirmation, and player state
-            this.server.broadcast<{ id: string; status: ResponseStatus; playerState: PlayerState }>(
+            this.server.broadcast<RoomCreationNotification<PlayerState>>(
                 events.room_creation_response,
                 {
                     id,
@@ -220,7 +209,7 @@ export default class RoomManager<PlayerState> {
         });
 
         // Handle join requests
-        this.server.on<{ password: string | null; id: string; customPlayerState: Partial<PlayerState>; }>(events.room_join_request, (data, client) => {
+        this.server.on<RoomJoinRequest<PlayerState>>(events.room_join_request, (data, client) => {
 
             const canJoin = this.canJoin.get(data.id);
             if (!canJoin) return;
@@ -258,7 +247,7 @@ export default class RoomManager<PlayerState> {
             });
 
             // Send confirmation
-            this.server.broadcast<{ status: ResponseStatus; players: Record<string, PlayerState>; id: string }>(
+            this.server.broadcast<RoomJoinResponse<PlayerState>>(
                 events.room_join_response,
                 {
                     status: 'success',
@@ -271,7 +260,7 @@ export default class RoomManager<PlayerState> {
             // Notify everyone else that the user joined
             const otherRoomClients = this.getRoomClientsExcluding(room, client.id);
 
-            this.server.broadcast<{ id: string; playerState: PlayerState }>(events.room_join_notification, {
+            this.server.broadcast<RoomJoinNotification<PlayerState>>(events.room_join_notification, {
                 playerState: sanitizedPlayerState,
                 id: client.id
             }, otherRoomClients);
@@ -290,7 +279,7 @@ export default class RoomManager<PlayerState> {
         });
 
         // Handle player state updates
-        this.server.on<{ newPlayerState: PlayerState }>(events.room_state_update_request, (data, client) => {
+        this.server.on<RoomPlayerStateUpdateRequest<PlayerState>>(events.room_state_update_request, (data, client) => {
 
             // Sanitize input player state
             const sanitizedPartial = this.getSanitizedPartial(data.newPlayerState as Partial<PlayerState> | undefined);

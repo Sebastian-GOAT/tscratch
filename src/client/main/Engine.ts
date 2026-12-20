@@ -286,6 +286,7 @@ export default class Engine {
         this.currentScene = scene;
         this.gameLoop = this.sceneMap.get(scene)!.loop;
         this.setMaxFPS(this.maxFPS);
+        this.refresh();
     }
 
     public setLoop(scene: string, loop: GameLoop) {
@@ -322,12 +323,14 @@ export default class Engine {
 
         if (!this.sceneMap.get(scene)) {
             this.sceneMap.set(scene, { sprites: [sprite], loop: null });
+            this.refresh();
             return;
         }
 
         let targetIndex = this.sceneMap.get(scene)!.sprites.findIndex(s => s.layer > layer);
         if (targetIndex === -1) {
             this.sceneMap.get(scene)!.sprites.push(sprite);
+            this.refresh();
             return;
         }
 

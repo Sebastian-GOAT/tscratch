@@ -12,6 +12,8 @@ import Perlin2D from '@/tech/perlin/Perlin2.ts';
 import InverseKinematics from '@/tech/ik/InverseKinematics.ts';
 import PathFinder from '@/tech/pathfinder/PathFinder.ts';
 import Timer from '@/tech/timer/Timer.ts';
+import LocalSaver from '@main/saver/local.ts';
+import CloudSaver from '@main/saver/cloud.ts';
 
 import Rope, { type RopeOptions } from '@sprites/physics/Rope.ts';
 
@@ -81,6 +83,8 @@ export {
     InverseKinematics,
     PathFinder,
     Timer,
+    LocalSaver,
+    CloudSaver,
 
     ParticleEmitter,
     ParticleModifiers,

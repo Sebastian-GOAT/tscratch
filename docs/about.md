@@ -4,7 +4,7 @@ TScratch is a Scratch-inspired 2D game engine for TypeScript. It provides
 type-safe, lightweight primitives and a familiar, block-like API so learners
 can transition from visual programming (Scratch) to code with minimal friction.
 
-This project is open source and actively maintained by Sebastian — a 15 year
+This project is open source and actively maintained by Sebastian — a 16 year
 old student. Suggestions, bug reports, and contributions are welcome via GitHub
 or by email at sebastianrucabado0@gmail.com.
 

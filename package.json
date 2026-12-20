@@ -46,6 +46,7 @@
     "vitest": "^4.0.4"
   },
   "dependencies": {
+    "lowdb": "^7.0.1",
     "socket.io": "^4.8.1",
     "socket.io-client": "^4.8.1"
   }
