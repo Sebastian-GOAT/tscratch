@@ -20,14 +20,6 @@ export default class Multiplayer<PlayerState extends object = {}> {
         this.socket.emit(eventName, data);
     }
 
-    public async emitWithAck<TRes, TReq = unknown>(
-        eventName: string,
-        payload: TReq,
-        timeoutMs = 5000
-    ): Promise<TRes> {
-        return this.socket.timeout(timeoutMs).emitWithAck(eventName, payload) as Promise<TRes>;
-    }
-
     public on<T = unknown>(eventName: string, callback: (data: T) => void) {
         this.socket.on(eventName, callback);
     }

@@ -11,6 +11,7 @@ The dates are in the following format: D?D.M?M.YYYY
 
 ### Added
 
+- `LocalSaver` - saves state in the browser using `localStorage`
 - `AssetLoader` - pre-loads assets before the start (costumes, sounds, fonts)
 - `Sound` - manages all sounds (play/pause/stop)
 - `Slider` - an interactive slider inspired by Scratch variables
