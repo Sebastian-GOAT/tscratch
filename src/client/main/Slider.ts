@@ -3,7 +3,6 @@ import Rectangle from '@sprites/Rectangle.ts';
 import { ctx } from './canvas.ts';
 import Engine from './Engine.ts';
 import Text from '@sprites/Text.ts';
-import Line from '@sprites/Line.ts';
 import Circle from '@sprites/Circle.ts';
 
 export interface SliderOptions {
@@ -97,13 +96,13 @@ export default class Slider {
         }, ctx);
 
         // Slider base
-        Pen.drawSprite(Line, {
+        Pen.drawSprite(Rectangle, {
             color: '#9b9b9b',
             dir: 90,
             x: this.x,
             y: this.y - baseHeight / 4,
-            width: 3,
-            length: sliderLength
+            width: sliderLength,
+            height: 3
         }, ctx);
 
         // Slider thumb

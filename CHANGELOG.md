@@ -31,6 +31,7 @@ The dates are in the following format: D?D.M?M.YYYY
 
 ### Changed
 
+- `Line` sprite now accepts `from` and `to` instead of `legth`. Do not use the `size` property on lines.
 - `ImageSprite` now accepts pre-loaded bitmaps directly
 - Canvas HTML IDs renamed to `#tscratch-main-canvas` and `#tscratch-pen-canvas`
 - `RegularPolygon` is now correctly tilted

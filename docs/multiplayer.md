@@ -29,7 +29,28 @@ server.onJoin((client) => {
 Room features (see API):
 - create/join/leave rooms
 - per-player state updates and room-wide broadcasts
+- server-managed shared room state
 - optional room passwords and basic room management helpers
+
+Shared room state is initialized for each new room through `defaultRoomState`
+and can only be updated by the server's `RoomManager`. Clients receive it when
+they create or join a room and whenever it changes:
+
+```ts
+type GameRoomState = { obstacles: { x: number; y: number }[] };
+
+const rooms = new RoomManager<PlayerState, GameRoomState>({
+    server,
+    defaultPlayerState: { x: 0, y: 0 },
+    allowedPlayerState: ['x', 'y'],
+    defaultRoomState: { obstacles: [] }
+});
+
+rooms.updateRoomState(roomId, { obstacles: [{ x: 100, y: 80 }] });
+```
+
+Clients can read the latest value with `connection.getRoomState()` or observe
+the `@tscratch/room_shared_state_update_notification` event using `connection.on`.
 
 The multiplayer system is intentionally small and opinionated to keep it
 easy to reason about in classroom settings. For production-scale networking,

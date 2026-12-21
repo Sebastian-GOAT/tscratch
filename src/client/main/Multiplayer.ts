@@ -1,10 +1,11 @@
 import { io, Socket } from 'socket.io-client';
-import { events, type RoomJoinRequest, type RoomCreationRequest, type RoomPlayerStateUpdateRequest, type RoomCreationNotification, type RoomDisconnectNotification, type RoomJoinNotification, type RoomJoinResponse, type RoomPlayerStateUpdateNotification } from '@ctypes/requests.ts';
+import { events, type RoomJoinRequest, type RoomCreationRequest, type RoomPlayerStateUpdateRequest, type RoomCreationNotification, type RoomDisconnectNotification, type RoomJoinNotification, type RoomJoinResponse, type RoomPlayerStateUpdateNotification, type RoomSharedStateUpdateNotification } from '@ctypes/requests.ts';
 
-export default class Multiplayer<PlayerState extends object = {}> {
+export default class Multiplayer<PlayerState extends object = {}, RoomState extends object = {}> {
 
     private socket: Socket;
     public roomClients: Map<string, PlayerState> = new Map;
+    public roomState: RoomState | null = null;
     public id: string | null = null;
     public roomId: string | null = null;
     private onRoomJoinFunc: (() => void) | null = null;
@@ -16,8 +17,8 @@ export default class Multiplayer<PlayerState extends object = {}> {
 
     // Methods
 
-    public emit<T = unknown>(eventName: string, data: T) {
-        this.socket.emit(eventName, data);
+    public emit<T = unknown>(eventName: string, data?: T) {
+        this.socket.emit(eventName, data ?? null);
     }
 
     public on<T = unknown>(eventName: string, callback: (data: T) => void) {
@@ -73,6 +74,12 @@ export default class Multiplayer<PlayerState extends object = {}> {
         return this.roomClients.get(this.id) ?? {} as PlayerState;
     }
 
+    public getRoomState() {
+        if (!this.roomId || this.roomState === null) throw new Error('The multiplayer connection has not joined a room');
+
+        return this.roomState;
+    }
+
     constructor(serverURL: string) {
         this.socket = io(serverURL);
         this.socket.on('connect', () => this.id = this.socket.id ?? null);
@@ -80,18 +87,19 @@ export default class Multiplayer<PlayerState extends object = {}> {
         // Room server response handlers
 
         // Creation
-        this.on<RoomCreationNotification<PlayerState>>(events.room_creation_response, data => {
+        this.on<RoomCreationNotification<PlayerState, RoomState>>(events.room_creation_response, data => {
             if (data.status === 'fail' || !this.id) throw new Error('Failed to create a new room.');
 
             this.roomId = data.id;
             this.roomClients.set(this.id, data.playerState);
+            this.roomState = data.roomState;
 
             // Run the custom onRoomJoin function
             if (this.onRoomJoinFunc) this.onRoomJoinFunc();
         });
 
         // Join
-        this.on<RoomJoinResponse<PlayerState>>(events.room_join_response, data => {
+        this.on<RoomJoinResponse<PlayerState, RoomState>>(events.room_join_response, data => {
             if (data.status === 'fail') throw new Error('Couldn\'t join the room. Error: ' + data.message);
 
             this.roomClients.clear();
@@ -100,6 +108,7 @@ export default class Multiplayer<PlayerState extends object = {}> {
                 this.roomClients.set(clientId, playerState);
 
             this.roomId = data.id;
+            this.roomState = data.roomState;
 
             // Run the custom onRoomJoin function
             if (this.onRoomJoinFunc) this.onRoomJoinFunc();
@@ -114,6 +123,7 @@ export default class Multiplayer<PlayerState extends object = {}> {
         this.socket.on('disconnect', () => {
             this.id = null;
             this.roomId = null;
+            this.roomState = null;
             this.roomClients.clear();
 
             if (this.onRoomLeaveFunc) this.onRoomLeaveFunc();
@@ -127,6 +137,10 @@ export default class Multiplayer<PlayerState extends object = {}> {
         // Other player updates their state
         this.on<RoomPlayerStateUpdateNotification<PlayerState>>(events.room_state_update_notification, data => {
             this.roomClients.set(data.id, data.playerState);
+        });
+
+        this.on<RoomSharedStateUpdateNotification<RoomState>>(events.room_shared_state_update_notification, data => {
+            this.roomState = data.roomState;
         });
     }
 }

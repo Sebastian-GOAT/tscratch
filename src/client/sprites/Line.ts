@@ -1,11 +1,13 @@
+import type { Vec2 } from '@ctypes/Vectors.ts';
 import { ctx, penCtx } from '@main/canvas.ts';
 import Sprite, { type BoundingBox, type SpriteOptions } from '@main/Sprite.ts';
 import TSCMath from '@main/TSCMath.ts';
 
 export interface LineOptions extends SpriteOptions {
     color?: string;
-    length?: number;
     width?: number;
+    from?: Vec2;
+    to?: Vec2;
 }
 
 export default class Line extends Sprite<LineOptions> {
@@ -14,25 +16,39 @@ export default class Line extends Sprite<LineOptions> {
     public tags = new Set(['line']);
 
     public color: string;
-    public length: number;
     public width: number;
+    public from: Vec2;
+    public to: Vec2;
 
     public getBoundingBox(): BoundingBox {
-
-        const w = this.width / 2;   // half-width
-        const h = this.length / 2;  // half-height
-
         const cos = TSCMath.cos(this.dir);
         const sin = TSCMath.sin(this.dir);
 
-        const width  = 2 * (Math.abs(w * cos) + Math.abs(h * sin)) * this.size;
-        const height = 2 * (Math.abs(w * sin) + Math.abs(h * cos)) * this.size;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+
+        for (const vertex of this.getVertices()) {
+            const rx = vertex[0] * cos - vertex[1] * sin;
+            const ry = vertex[0] * sin + vertex[1] * cos;
+
+            if (rx < minX) minX = rx;
+            if (rx > maxX) maxX = rx;
+            if (ry < minY) minY = ry;
+            if (ry > maxY) maxY = ry;
+        }
+
+        const width = maxX - minX;
+        const height = maxY - minY;
+        const x = minX + width / 2;
+        const y = minY + height / 2;
 
         const off = this.getDrawOffset();
 
         return {
-            x: this.x + off[0],
-            y: this.y + off[1],
+            x: this.x + x + off[0],
+            y: this.y + y + off[1],
             width, height
         };
     }
@@ -40,14 +56,37 @@ export default class Line extends Sprite<LineOptions> {
     public getPath(): Path2D {
         const path = new Path2D;
 
-        path.rect(
-            -this.width / 2 * this.size,
-            -this.length / 2 * this.size,
-            this.width * this.size,
-            this.length * this.size
-        );
+        const vertices = this.getVertices();
+
+        path.moveTo(vertices[0][0], vertices[0][1]);
+        path.lineTo(vertices[1][0], vertices[1][1]);
+        path.lineTo(vertices[2][0], vertices[2][1]);
+        path.lineTo(vertices[3][0], vertices[3][1]);
+        path.closePath();
 
         return path;
+    }
+
+    private getVertices(): [Vec2, Vec2, Vec2, Vec2] {
+        const fromX = this.from[0] * this.size;
+        const fromY = -this.from[1] * this.size;
+        const toX = this.to[0] * this.size;
+        const toY = -this.to[1] * this.size;
+
+        const dx = toX - fromX;
+        const dy = toY - fromY;
+        const length = Math.hypot(dx, dy);
+        const halfWidth = this.width * this.size / 2;
+
+        const normalX = length ? -dy / length * halfWidth : halfWidth;
+        const normalY = length ? dx / length * halfWidth : 0;
+
+        return [
+            [fromX + normalX, fromY + normalY],
+            [toX + normalX, toY + normalY],
+            [toX - normalX, toY - normalY],
+            [fromX - normalX, fromY - normalY]
+        ];
     }
 
     public draw(stamping?: true): void {
@@ -73,7 +112,8 @@ export default class Line extends Sprite<LineOptions> {
         return {
             ...this.baseCreateOptions,
             color: this.color,
-            length: this.length,
+            from: this.from,
+            to: this.to,
             width: this.width
         };
     }
@@ -83,8 +123,14 @@ export default class Line extends Sprite<LineOptions> {
         this.refresh();
     }
 
-    public setLength(length: number) {
-        this.length = length;
+    public setFrom(from: Vec2) {
+        this.from = from;
+        this.invalidatePath();
+        this.refresh();
+    }
+
+    public setTo(to: Vec2) {
+        this.to = to;
         this.invalidatePath();
         this.refresh();
     }
@@ -99,8 +145,9 @@ export default class Line extends Sprite<LineOptions> {
         super(options);
 
         this.color = options?.color ?? 'black';
-        this.length = options?.length ?? 75;
         this.width = options?.width ?? 2;
+        this.from = options?.from ?? [0, -50];
+        this.to = options?.to ?? [0, 50];
         if (options?.tags)
             this.tags = new Set([...this.tags, ...options.tags]);
 

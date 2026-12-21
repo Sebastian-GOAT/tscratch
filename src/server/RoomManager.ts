@@ -1,6 +1,6 @@
 import type { Socket } from 'socket.io';
 import type Server from './server.ts';
-import { events, type RoomCreationNotification, type RoomCreationRequest, type RoomJoinNotification, type RoomJoinRequest, type RoomJoinResponse, type RoomPlayerStateUpdateNotification, type RoomPlayerStateUpdateRequest } from '@ctypes/requests.ts';
+import { events, type RoomCreationNotification, type RoomCreationRequest, type RoomJoinNotification, type RoomJoinRequest, type RoomJoinResponse, type RoomPlayerStateUpdateNotification, type RoomPlayerStateUpdateRequest, type RoomSharedStateUpdateNotification } from '@ctypes/requests.ts';
 
 const messages = {
     fullRoom: '@tscratch/room_full',
@@ -11,29 +11,31 @@ export type Message = (typeof messages)[keyof typeof messages];
 
 export type ResponseStatus = 'success' | 'fail';
 
-type Room<PlayerState> = {
+type Room<PlayerState, RoomState extends object = {}> = {
     password: string | null;
     clients: Map<string, PlayerState>;
+    state: RoomState;
 };
 
-export default class RoomManager<PlayerState> {
+export default class RoomManager<PlayerState, RoomState extends object = {}> {
 
     private server: Server;
     private defaultPlayerState: PlayerState;
+    private defaultRoomState: RoomState;
     private allowedPlayerState: (keyof PlayerState)[];
     private blacklist: Map<string, string | null> = new Map;
     private canJoin: Map<string, boolean> = new Map;
-    private onLeaveFunc: ((client: Socket, room: Room<PlayerState>) => void) | null = null;
-    private onJoinFunc: ((client: Socket, room: Room<PlayerState>) => void) | null = null;
+    private onLeaveFunc: ((client: Socket, room: Room<PlayerState, RoomState>) => void) | null = null;
+    private onJoinFunc: ((client: Socket, room: Room<PlayerState, RoomState>) => void) | null = null;
     private onPlayerStateUpdateFunc: ((client: Socket, playerState: PlayerState) => void) | null = null;
-    public rooms: Map<string, Room<PlayerState>> = new Map;
+    public rooms: Map<string, Room<PlayerState, RoomState>> = new Map;
 
     // Custom functions
-    public onJoin(callback: (client: Socket, room: Room<PlayerState>) => void) {
+    public onJoin(callback: (client: Socket, room: Room<PlayerState, RoomState>) => void) {
         this.onJoinFunc = callback;
     }
 
-    public onLeave(callback: (client: Socket, room: Room<PlayerState>) => void) {
+    public onLeave(callback: (client: Socket, room: Room<PlayerState, RoomState>) => void) {
         this.onLeaveFunc = callback;
     }
 
@@ -49,7 +51,7 @@ export default class RoomManager<PlayerState> {
     }
 
     // Get all the clients inside the room except one
-    private getRoomClientsExcluding(room: Room<PlayerState>, excludeClientId?: string): Socket[] {
+    private getRoomClientsExcluding(room: Room<PlayerState, RoomState>, excludeClientId?: string): Socket[] {
         const clients: Socket[] = [];
 
         for (const id of room.clients.keys()) {
@@ -139,6 +141,21 @@ export default class RoomManager<PlayerState> {
             return updatedState;
     }
 
+    public updateRoomState(roomId: string, state: Partial<RoomState>) {
+        const room = this.rooms.get(roomId);
+        if (!room) return;
+
+        room.state = { ...room.state, ...state };
+
+        this.server.broadcast<RoomSharedStateUpdateNotification<RoomState>>(
+            events.room_shared_state_update_notification,
+            { roomState: room.state },
+            this.getRoomClientsExcluding(room)
+        );
+
+        return room.state;
+    }
+
     // Enable/disable joining
     public enableJoining(roomId: string) {
         this.canJoin.set(roomId, true);
@@ -167,10 +184,11 @@ export default class RoomManager<PlayerState> {
     }
 
     // Handle client room requests
-    constructor(options: { server: Server; defaultPlayerState: PlayerState; allowedPlayerState: (keyof PlayerState)[]; }) {
+    constructor(options: { server: Server; defaultPlayerState: PlayerState; allowedPlayerState: (keyof PlayerState)[]; defaultRoomState: RoomState; }) {
         this.server = options.server;
         this.defaultPlayerState = options.defaultPlayerState;
         this.allowedPlayerState = options.allowedPlayerState;
+        this.defaultRoomState = options.defaultRoomState;
 
         // Handle creation requests
         this.server.on<RoomCreationRequest<PlayerState>>(events.room_creation_request, (data, client) => {
@@ -185,21 +203,23 @@ export default class RoomManager<PlayerState> {
             const sanitizedPlayerState = this.getSanitizedPlayerState(data.customPlayerState);
 
             // Create the room
-            const newRoom: Room<PlayerState> = {
+            const newRoom: Room<PlayerState, RoomState> = {
                 password: data.password,
-                clients: new Map([[ client.id, sanitizedPlayerState ]])
+                clients: new Map([[ client.id, sanitizedPlayerState ]]),
+                state: { ...this.defaultRoomState }
             };
 
             this.rooms.set(id, newRoom);
             this.canJoin.set(id, true);
 
             // Send room ID, confirmation, and player state
-            this.server.broadcast<RoomCreationNotification<PlayerState>>(
+            this.server.broadcast<RoomCreationNotification<PlayerState, RoomState>>(
                 events.room_creation_response,
                 {
                     id,
                     status: 'success',
-                    playerState: sanitizedPlayerState
+                    playerState: sanitizedPlayerState,
+                    roomState: newRoom.state
                 },
                 [client]
             );
@@ -247,12 +267,13 @@ export default class RoomManager<PlayerState> {
             });
 
             // Send confirmation
-            this.server.broadcast<RoomJoinResponse<PlayerState>>(
+            this.server.broadcast<RoomJoinResponse<PlayerState, RoomState>>(
                 events.room_join_response,
                 {
                     status: 'success',
                     players: Object.fromEntries(room.clients),
-                    id: data.id
+                    id: data.id,
+                    roomState: room.state
                 },
                 [client]
             );

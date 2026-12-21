@@ -9,7 +9,8 @@ export const events = {
     room_disconnect_request: '@tscratch/room_disconnect_request',
     room_disconnect_notification: '@tscratch/room_disconnect_notification',
     room_state_update_request: '@tscratch/room_state_update_request',
-    room_state_update_notification: '@tscratch/room_state_update_notification'
+    room_state_update_notification: '@tscratch/room_state_update_notification',
+    room_shared_state_update_notification: '@tscratch/room_shared_state_update_notification'
 } as const;
 
 // Requests
@@ -31,10 +32,11 @@ export type RoomPlayerStateUpdateRequest<PlayerState> = {
 
 // Notifications
 
-export type RoomCreationNotification<PlayerState> = {
+export type RoomCreationNotification<PlayerState, RoomState extends object = {}> = {
     status: ResponseStatus;
     id: string;
     playerState: PlayerState;
+    roomState: RoomState;
 }
 
 export type RoomJoinNotification<PlayerState> = {
@@ -51,9 +53,14 @@ export type RoomPlayerStateUpdateNotification<PlayerState> = {
     playerState: PlayerState;
 };
 
-export type RoomJoinResponse<PlayerState> = {
+export type RoomSharedStateUpdateNotification<RoomState> = {
+    roomState: RoomState;
+};
+
+export type RoomJoinResponse<PlayerState, RoomState extends object = {}> = {
     status: ResponseStatus;
     players: Record<string, PlayerState>;
     id: string;
+    roomState: RoomState;
     message?: string;
 };
