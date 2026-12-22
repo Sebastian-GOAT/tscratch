@@ -46,6 +46,7 @@ The dates are in the following format: D?D.M?M.YYYY
 
 ### Fixed
 
+- Multiplayer room glitch
 - Delta-time calculation finally works as expected
 - `touching()` should yield better results
 - Fixed collisions with the `Line` sprite

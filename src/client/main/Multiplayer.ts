@@ -11,6 +11,17 @@ export default class Multiplayer<PlayerState extends object = {}, RoomState exte
     private onRoomJoinFunc: (() => void) | null = null;
     private onRoomLeaveFunc: (() => void) | null = null;
 
+    private clearRoomState(notifyLeave = false) {
+        const wasInRoom = this.roomId !== null;
+
+        this.roomId = null;
+        this.roomState = null;
+        this.roomClients.clear();
+
+        if (notifyLeave && wasInRoom && this.onRoomLeaveFunc)
+            this.onRoomLeaveFunc();
+    }
+
     public disconnect() {
         this.socket.disconnect();
     }
@@ -46,6 +57,7 @@ export default class Multiplayer<PlayerState extends object = {}, RoomState exte
         if (!this.roomId) throw new Error('The multiplayer connection has not been initialized');
 
         this.emit(events.room_disconnect_request, null);
+        this.clearRoomState(true);
     }
 
     public updatePlayerState(playerState: Partial<PlayerState>) {
@@ -90,6 +102,7 @@ export default class Multiplayer<PlayerState extends object = {}, RoomState exte
         this.on<RoomCreationNotification<PlayerState, RoomState>>(events.room_creation_response, data => {
             if (data.status === 'fail' || !this.id) throw new Error('Failed to create a new room.');
 
+            this.clearRoomState(this.roomId !== null && this.roomId !== data.id);
             this.roomId = data.id;
             this.roomClients.set(this.id, data.playerState);
             this.roomState = data.roomState;
@@ -102,7 +115,7 @@ export default class Multiplayer<PlayerState extends object = {}, RoomState exte
         this.on<RoomJoinResponse<PlayerState, RoomState>>(events.room_join_response, data => {
             if (data.status === 'fail') throw new Error('Couldn\'t join the room. Error: ' + data.message);
 
-            this.roomClients.clear();
+            this.clearRoomState(this.roomId !== null && this.roomId !== data.id);
             
             for (const [clientId, playerState] of Object.entries(data.players))
                 this.roomClients.set(clientId, playerState);
@@ -122,11 +135,7 @@ export default class Multiplayer<PlayerState extends object = {}, RoomState exte
         // Disconnect
         this.socket.on('disconnect', () => {
             this.id = null;
-            this.roomId = null;
-            this.roomState = null;
-            this.roomClients.clear();
-
-            if (this.onRoomLeaveFunc) this.onRoomLeaveFunc();
+            this.clearRoomState(true);
         });
 
         // Other player disconnects

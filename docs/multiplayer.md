@@ -32,6 +32,10 @@ Room features (see API):
 - server-managed shared room state
 - optional room passwords and basic room management helpers
 
+Each connection can be in one room at a time. Creating or joining another room
+moves the connection out of its previous room. Calling `leaveRoom()` clears the
+client's local room state and invokes its `onRoomLeave` callback.
+
 Shared room state is initialized for each new room through `defaultRoomState`
 and can only be updated by the server's `RoomManager`. Clients receive it when
 they create or join a room and whenever it changes:

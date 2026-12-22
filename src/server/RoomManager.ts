@@ -87,31 +87,34 @@ export default class RoomManager<PlayerState, RoomState extends object = {}> {
         };
     }
 
-    // Handles a disconnect
-    private disconnectRequest(client: Socket) {
+    private removeClientFromRoom(client: Socket, roomId: string, room: Room<PlayerState, RoomState>) {
+        if (!room.clients.delete(client.id)) return;
 
-        // Find the room entry (room id + room) that contains this client
-        const entry = Array.from(this.rooms.entries()).find(([id, room]) => room.clients.has(client.id));
-        if (!entry) return;
-
-        const [roomId, room] = entry;
-
-        // Remove the client from the room
-        room.clients.delete(client.id);
-
-        // If the room is empty, remove it entirely
         if (room.clients.size === 0) {
             this.rooms.delete(roomId);
-            return;
+            this.canJoin.delete(roomId);
+        } else {
+            const otherRoomClients = this.getRoomClientsExcluding(room, client.id);
+            this.server.broadcast<{ id: string }>(
+                events.room_disconnect_notification,
+                { id: client.id },
+                otherRoomClients
+            );
         }
 
-        // Notify remaining clients in the room that this client disconnected
-        const otherRoomClients = this.getRoomClientsExcluding(room, client.id);
-
-        this.server.broadcast<{ id: string }>(events.room_disconnect_notification, { id: client.id }, otherRoomClients);
-
-        // Run the custom onLeave function
         if (this.onLeaveFunc) this.onLeaveFunc(client, room);
+    }
+
+    private removeClientFromRooms(client: Socket, exceptRoomId?: string) {
+        for (const [roomId, room] of this.rooms) {
+            if (roomId === exceptRoomId || !room.clients.has(client.id)) continue;
+            this.removeClientFromRoom(client, roomId, room);
+        }
+    }
+
+    // Handles a disconnect or explicit leave
+    private disconnectRequest(client: Socket) {
+        this.removeClientFromRooms(client);
     }
 
     // Update player state
@@ -129,7 +132,7 @@ export default class RoomManager<PlayerState, RoomState extends object = {}> {
             room.clients.set(clientId, updatedState);
 
             // Notify other clients in the room about the state update
-            const allRoomClients = Array.from(this.server.clients);
+            const allRoomClients = this.getRoomClientsExcluding(room);
             const otherRoomClients = this.getRoomClientsExcluding(room, clientId);
             const clients = except ? otherRoomClients : allRoomClients;
 
@@ -209,6 +212,7 @@ export default class RoomManager<PlayerState, RoomState extends object = {}> {
                 state: { ...this.defaultRoomState }
             };
 
+            this.removeClientFromRooms(client);
             this.rooms.set(id, newRoom);
             this.canJoin.set(id, true);
 
@@ -261,7 +265,9 @@ export default class RoomManager<PlayerState, RoomState extends object = {}> {
             }
 
             const sanitizedPlayerState = this.getSanitizedPlayerState(data.customPlayerState);
+            const wasAlreadyInRoom = room.clients.has(client.id);
 
+            this.removeClientFromRooms(client, data.id);
             room.clients.set(client.id, {
                 ...sanitizedPlayerState
             });
@@ -278,16 +284,18 @@ export default class RoomManager<PlayerState, RoomState extends object = {}> {
                 [client]
             );
 
-            // Notify everyone else that the user joined
-            const otherRoomClients = this.getRoomClientsExcluding(room, client.id);
+            if (!wasAlreadyInRoom) {
+                // Notify everyone else that the user joined
+                const otherRoomClients = this.getRoomClientsExcluding(room, client.id);
 
-            this.server.broadcast<RoomJoinNotification<PlayerState>>(events.room_join_notification, {
-                playerState: sanitizedPlayerState,
-                id: client.id
-            }, otherRoomClients);
+                this.server.broadcast<RoomJoinNotification<PlayerState>>(events.room_join_notification, {
+                    playerState: sanitizedPlayerState,
+                    id: client.id
+                }, otherRoomClients);
 
-            // Run the custom onJoin function
-            if (this.onJoinFunc) this.onJoinFunc(client, room);
+                // Run the custom onJoin function
+                if (this.onJoinFunc) this.onJoinFunc(client, room);
+            }
         });
 
         // Handle disconnects
